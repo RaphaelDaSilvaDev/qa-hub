@@ -1,0 +1,120 @@
+services:
+  pg_database:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${DB_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+      target: ${APP_ENV}
+    env_file:
+      - ./backend/.env
+    command: >
+      sh -c "./docker-entrypoint.sh &&
+      	   if [ \"$APP_ENV\" = \"development\" ]; then
+             npm install -g nodemon && nodemon --watch src -e ts --exec 'npm run start:dev' --legacy-watch;
+           else
+             npm run start:prod;
+           fi"
+    restart: always
+    ports:
+      - "${API_PORT}:3000"
+    environment:
+      - APP_ENV=${APP_ENV}
+      - JWT_SECRET=${JWT_SECRET}
+      - EXPIRES_TOKEN=${EXPIRES_TOKEN}
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - API_PORT${API_PORT}
+      - DATABASE_URL=${DATABASE_URL}
+      - RABBITMQ_URL=${RABBITMQ_URL}
+      - AUTOMATION_EXECUTE_QUEUE=${AUTOMATION_EXECUTE_QUEUE}
+      - AUTOMATION_EXECUTE_QUEUE_DLQ=${AUTOMATION_EXECUTE_QUEUE_DLQ}
+      - AUTOMATION_EXECUTE_EXCHANGE_DLX=${AUTOMATION_EXECUTE_EXCHANGE_DLX}
+      - SERVICE_TOKEN=${SERVICE_TOKEN}
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./backend:/usr/src/app
+      - /usr/src/app/node_modules
+      - /usr/src/app/dist
+      - ./automation_results:${RESULTS_BASE_PATH}
+    user: "root"
+    depends_on:
+      pg_database:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      target: ${APP_ENV}
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - VITE_API_URL=${VITE_API_URL}
+      - API_URL=http://localhost:${API_PORT}
+    ports:
+      - "${FRONT_PORT}:5173"
+    depends_on:
+      - backend
+
+  rabbitmq:
+    image: rabbitmq:management
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - ${RABBITMQ_PORT}:5672
+      - ${RABBITMQ_GUI_PORT}:15672
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  worker:
+    build:
+      context: ./services/worker
+      target: ${APP_ENV}
+    env_file:
+      - ./services/worker/.env
+    volumes:
+      - ./services/worker:/app
+      - ./automation_results:${RESULTS_BASE_PATH}
+    environment:
+      - APP_ENV=${APP_ENV}
+      - RABBITMQ_URL=${RABBITMQ_URL}
+      - AUTOMATION_EXECUTE_QUEUE=${AUTOMATION_EXECUTE_QUEUE}
+      - AUTOMATION_EXECUTE_QUEUE_DLQ=${AUTOMATION_EXECUTE_QUEUE_DLQ}
+      - AUTOMATION_EXECUTE_EXCHANGE_DLX=${AUTOMATION_EXECUTE_EXCHANGE_DLX}
+      - CHANGE_STATUS_ROUTE=${CHANGE_STATUS_ROUTE}
+      - SERVICE_TOKEN=${SERVICE_TOKEN}
+      - PYTHONUNBUFFERED=1
+      - WATCHFILES_FORCE_POLLING=true
+      - RESULTS_BASE_PATH=${RESULTS_BASE_PATH}
+    cap_add:
+      - SYS_ADMIN
+    command: >
+      sh -c "if [ \"$APP_ENV\" = \"development\" ]; then watchfiles --filter python --ignore-paths \"**/*.log;**/*.html;**/*.xml;**/output/**;**/__pycache__/**\" --target-type=command \"python3 -u worker.py\" /app/src; else python3 worker.py; fi"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      pg_database:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  rabbitmq_data:

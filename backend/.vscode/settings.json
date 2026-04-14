@@ -1,0 +1,22 @@
+{
+	// Força o uso de Tabs em vez de Espaços
+	"editor.insertSpaces": false,
+	"editor.tabSize": 4,
+	"editor.detectIndentation": false,
+
+	// Configura o Prettier como formatador padrão
+	"editor.defaultFormatter": "esbenp.prettier-vscode",
+	"editor.formatOnSave": true,
+
+	// Garante que o Prettier também saiba que deve usar Tabs
+	"prettier.useTabs": true,
+	"prettier.tabWidth": 4,
+
+	// Configurações do ESLint para validar em tempo real
+	"eslint.packageManager": "npm",
+	"eslint.workingDirectories": ["./"],
+	"eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
+	"editor.codeActionsOnSave": {
+		"source.fixAll.eslint": "explicit"
+	}
+}

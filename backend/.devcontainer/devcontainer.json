@@ -1,0 +1,12 @@
+{
+	"name": "Backend NestJS",
+	"dockerComposeFile": ["../../docker-compose.yml"],
+	"service": "backend",
+	"workspaceFolder": "/usr/src/app",
+	"customizations": {
+		"vscode": {
+			"extensions": ["dbaeumer.vscode-eslint", "firsttris.vscode-jest-runner", "prisma.prisma"]
+		}
+	},
+	"remoteUser": "root"
+}
